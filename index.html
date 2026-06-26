@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Árkalkulátor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            base: "#000000",
+            card: "#201E1E",
+            brand: "#4F7942",
+            "brand-light": "#6a9a59",
+          },
+          fontFamily: {
+            sans: ["Michroma", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet" />
+  <style>
+    html, body { overflow: hidden; background-color: #000000; }
+    body { -webkit-font-smoothing: antialiased; font-size: 16px; line-height: 1.6; }
+
+    /* ===== Tipográfia a gl-digital.hu skálája alapján =====
+       Töréspontok: desktop > 1366 / ≤1366 / tablet ≤1024 / mobil ≤767
+       app-cím = h4 (24/22/20/18), végösszeg = h3 (28/26/24/20), lépéscím = h5 (18/18/18/16) */
+    .app-title    { font-size: 24px; line-height: 1.3; }
+    .total-amount { font-size: 28px; line-height: 1.3; }
+    .step-title   { font-size: 18px; line-height: 1.3; }
+    @media (max-width: 1366px) {
+      .app-title { font-size: 22px; } .total-amount { font-size: 26px; }
+    }
+    @media (max-width: 1024px) {
+      .app-title { font-size: 20px; } .total-amount { font-size: 24px; }
+    }
+    @media (max-width: 767px) {
+      .app-title { font-size: 18px; } .total-amount { font-size: 20px; } .step-title { font-size: 16px; }
+    }
+
+    /* ===== Haladásjelző timeline ===== */
+    .ptrack { position: relative; }
+    .ptrack-line, .ptrack-fill {
+      position: absolute; height: 4px; border-radius: 9999px; z-index: 0;
+    }
+    .ptrack-line { background: #312e2e; }
+    .ptrack-fill {
+      background: #4F7942; box-shadow: 0 0 12px rgba(79, 121, 66, 0.7); width: 0; z-index: 1;
+      transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1), left 0.45s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .pnode {
+      display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+      flex: 1 1 0; min-width: 0; background: transparent; border: none; padding: 0;
+      cursor: pointer; position: relative; z-index: 2;
+    }
+    .pnode-dot {
+      width: 40px; height: 40px; border-radius: 9999px; border: 2px solid #4a4747;
+      background: #161414; display: flex; align-items: center; justify-content: center;
+      transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+    .pnode-dot .num { font-size: 13px; font-weight: 600; color: #8a8a8a; transition: opacity 0.2s ease; }
+    .pnode-dot .check {
+      position: absolute; width: 20px; height: 20px; color: #fff;
+      opacity: 0; transform: scale(0.5); transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .pnode.current .pnode-dot { border-color: #4F7942; box-shadow: 0 0 0 5px rgba(79, 121, 66, 0.22); }
+    .pnode.current .pnode-dot .num { color: #fff; }
+    .pnode.done .pnode-dot { background: #4F7942; border-color: #4F7942; }
+    .pnode.done .pnode-dot .num { opacity: 0; }
+    .pnode.done .pnode-dot .check { opacity: 1; transform: scale(1); }
+    .pnode-label { font-size: 11px; line-height: 1.15; color: #8a8a8a; text-align: center; transition: color 0.2s ease; }
+    .pnode.current .pnode-label, .pnode.done .pnode-label { color: #fff; font-weight: 600; }
+
+    /* ===== Lépés panelek ===== */
+    .step { display: none; }
+    .step.active { display: block; animation: fade 0.3s ease; }
+    @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+    /* ===== Választható kártyák ===== */
+    .opt-card {
+      width: 100%; text-align: left; cursor: pointer; border-radius: 0.85rem;
+      background: #161414; border: 1.5px solid #3a3636; padding: 1rem 1.1rem;
+      display: flex; align-items: flex-start; gap: 0.85rem;
+      transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .opt-card:hover { border-color: #4F7942; }
+    .opt-card.selected {
+      border-color: #4F7942; background: #242a20;
+      box-shadow: 0 0 0 1px #4F7942, 0 10px 28px -12px rgba(79, 121, 66, 0.55);
+    }
+    .opt-check {
+      width: 1.5rem; height: 1.5rem; flex: 0 0 auto; margin-top: 1px; border-radius: 0.45rem;
+      border: 2px solid #4a4747; background: #100f0f; position: relative; transition: all 0.2s ease;
+    }
+    .opt-card.selected .opt-check { background: #4F7942; border-color: #4F7942; }
+    .opt-check svg { position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; color: #fff; opacity: 0; transition: opacity 0.2s ease; }
+    .opt-card.selected .opt-check svg { opacity: 1; }
+
+    .opt-qty { display: none; margin-top: 0.85rem; align-items: center; gap: 0.6rem; }
+    .opt-card.selected .opt-qty { display: flex; }
+
+    .stepper-btn { transition: background-color 0.15s ease, transform 0.05s ease; }
+    .stepper-btn:active { transform: scale(0.92); }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type="number"] { -moz-appearance: textfield; }
+
+    /* Szűk nézetben a széles Michroma-feliratok átfednének — csak a számozott pöttyök maradnak */
+    @media (max-width: 600px) { .pnode-label { display: none; } }
+    @media (max-width: 480px) {
+      .pnode { gap: 0.4rem; }
+      .pnode-dot { width: 34px; height: 34px; }
+      .pnode-dot .num { font-size: 12px; }
+      .pnode-dot .check { width: 16px; height: 16px; }
+    }
+  </style>
+</head>
+<body class="bg-base text-white font-sans">
+  <div class="w-full min-h-screen flex items-center justify-center p-3 sm:p-5">
+    <main class="w-full max-w-2xl bg-card rounded-2xl border border-white/10 shadow-[0_20px_60px_-25px_rgba(79,121,66,0.35)] p-5 sm:p-7">
+
+      <header class="mb-6">
+        <h1 class="app-title font-extrabold tracking-tight">Árkalkulátor</h1>
+        <p class="text-sm text-zinc-400 mt-0.5">Haladj végig a lépéseken — az árat a végén számoljuk ki.</p>
+      </header>
+
+      <!-- Haladásjelző -->
+      <div class="ptrack pt-1 mb-7" id="ptrack">
+        <div class="ptrack-line"></div>
+        <div class="ptrack-fill" id="pfill"></div>
+        <div class="flex justify-between relative" id="pnodes">
+          <button type="button" class="pnode" data-goto="0"><span class="pnode-dot"><span class="num">1</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span class="pnode-label">Hirdetés<br>kezelés</span></button>
+          <button type="button" class="pnode" data-goto="1"><span class="pnode-dot"><span class="num">2</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span class="pnode-label">Weboldal<br>készítés</span></button>
+          <button type="button" class="pnode" data-goto="2"><span class="pnode-dot"><span class="num">3</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span class="pnode-label">Tartalom<br>gyártás</span></button>
+          <button type="button" class="pnode" data-goto="3"><span class="pnode-dot"><span class="num">4</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span class="pnode-label">Grafikai<br>szolgáltatás</span></button>
+          <button type="button" class="pnode" data-goto="4"><span class="pnode-dot"><span class="num">5</span><svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span><span class="pnode-label">Összesítés</span></button>
+        </div>
+      </div>
+
+      <!-- Lépés tartalom -->
+      <div id="stepContent" style="min-height: 178px;">
+
+        <!-- 1. Hirdetéskezelés -->
+        <section class="step active" data-step="0">
+          <h2 class="step-title font-bold mb-1">Hirdetéskezelés</h2>
+          <p class="text-sm text-zinc-400 mb-4">Mely platformokon szeretnél hirdetni? Több is választható, vagy lépj tovább, ha nem kéred.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="opt-card" data-key="facebook" role="checkbox" aria-checked="false" tabindex="0">
+              <span class="opt-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              <span class="font-semibold text-[16px]">Facebook</span>
+            </div>
+            <div class="opt-card" data-key="google" role="checkbox" aria-checked="false" tabindex="0">
+              <span class="opt-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              <span class="font-semibold text-[16px]">Google</span>
+            </div>
+            <div class="opt-card" data-key="tiktok" role="checkbox" aria-checked="false" tabindex="0">
+              <span class="opt-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              <span class="font-semibold text-[16px]">TikTok</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Weboldal készítés -->
+        <section class="step" data-step="1">
+          <h2 class="step-title font-bold mb-1">Weboldal készítés</h2>
+          <p class="text-sm text-zinc-400 mb-4">A kalkulált összeg tájékoztató jellegű becslés. A végleges ár az egyedi igényektől, a weboldal összetettségétől és elrendezésétől függ.</p>
+          <div class="opt-card" data-key="website" role="checkbox" aria-checked="false" tabindex="0">
+            <span class="opt-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+            <span>
+              <span class="block font-semibold text-[16px]">Weboldal készítés</span>
+              <span class="block text-sm text-zinc-400 mt-0.5">Landing page vagy összetett, többoldalas weboldal — a terjedelemtől függően.</span>
+            </span>
+          </div>
+        </section>
+
+        <!-- 3. Tartalomgyártás (két opció) -->
+        <section class="step" data-step="2">
+          <h2 class="step-title font-bold mb-1">Tartalomgyártás</h2>
+          <p class="text-sm text-zinc-400 mb-4">Válaszd ki a tartalomgyártási szolgáltatásokat. Több is bejelölhető.</p>
+          <div class="space-y-2.5">
+
+            <div class="opt-card" data-key="video" role="checkbox" aria-checked="false" tabindex="0">
+              <span class="opt-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              <span>
+                <span class="block font-semibold text-[16px]">Teljes körű videós és fotós szolgáltatás</span>
+                <span class="block text-sm text-zinc-400 mt-0.5">Ez a szolgáltatás magában foglalja a koncepciótervezést, a helyszíni forgatást és fotózást, valamint a teljes utómunkát (vágás, retusálás).</span>
+              </span>
+            </div>
+
+            <div class="opt-card" data-key="editing" role="checkbox" aria-checked="false" tabindex="0">
+              <span class="opt-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              <span>
+                <span class="block font-semibold text-[16px]">Videóvágás</span>
+                <span class="block text-sm text-zinc-400 mt-0.5">Meglévő nyersanyagok vágása, utómunka.</span>
+              </span>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- 4. Social grafika -->
+        <section class="step" data-step="3">
+          <h2 class="step-title font-bold mb-1">Grafikai szolgáltatás</h2>
+          <p class="text-sm text-zinc-400 mb-4">Kérsz social grafikákat? Add meg, hány kreatívra van szükséged.</p>
+          <div class="opt-card" data-key="graphic" role="checkbox" aria-checked="false" tabindex="0">
+            <span class="opt-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+            <span class="flex-1">
+              <span class="block font-semibold text-[16px]">Social grafika</span>
+              <span class="block text-sm text-zinc-400 mt-0.5">Egyedi kreatívok a kampányokhoz.</span>
+              <span class="opt-qty" data-qtywrap>
+                <button type="button" class="stepper-btn w-9 h-9 rounded-lg bg-white/5 border border-white/10 step-title font-bold hover:bg-brand hover:border-brand flex items-center justify-center" data-step="-1" data-target="graphic" aria-label="Kevesebb">−</button>
+                <input type="number" min="1" value="1" inputmode="numeric" class="w-12 h-9 text-center font-bold bg-transparent border-b border-white/15 focus:border-brand focus:outline-none" data-qty="graphic" />
+                <button type="button" class="stepper-btn w-9 h-9 rounded-lg bg-white/5 border border-white/10 step-title font-bold hover:bg-brand hover:border-brand flex items-center justify-center" data-step="1" data-target="graphic" aria-label="Több">+</button>
+                <span class="text-xs text-zinc-400">kreatív</span>
+              </span>
+            </span>
+          </div>
+        </section>
+
+        <!-- 5. Összesítés -->
+        <section class="step" data-step="4">
+          <h2 class="step-title font-bold mb-3">Összesítés</h2>
+          <div id="summaryList" class="space-y-1.5 mb-4 text-sm"></div>
+          <div class="rounded-xl bg-brand shadow-[0_10px_40px_-12px_rgba(79,121,66,0.6)] px-5 py-4 flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <span class="text-sm sm:text-[16px] font-medium text-white">Becsült végösszeg</span>
+            <span id="total" class="total-amount font-extrabold text-white tracking-tight whitespace-nowrap">0 Ft</span>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Navigáció -->
+      <div class="flex items-center justify-between gap-3 mt-7">
+        <button type="button" id="back" class="uppercase px-5 py-2.5 rounded-xl bg-white/5 border border-white/10 font-semibold text-sm hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">← Vissza</button>
+        <button type="button" id="next" class="uppercase px-6 py-2.5 rounded-xl bg-brand border border-brand font-semibold text-sm text-white hover:bg-brand-light transition-colors">Tovább →</button>
+        <button type="button" id="restart" class="hidden px-5 py-2.5 rounded-xl bg-white/5 border border-white/10 font-semibold text-sm hover:bg-white/10 transition-colors">Újrakezdés</button>
+      </div>
+
+    </main>
+  </div>
+
+  <script>
+    const PRICES = { facebook: 100000, google: 100000, tiktok: 100000, website: 180000, video: 180000, editing: 10000, graphic: 6500 };
+    const LABELS = {
+      facebook: "Facebook hirdetéskezelés", google: "Google hirdetéskezelés", tiktok: "TikTok hirdetéskezelés",
+      website: "Weboldal készítés", video: "Teljes körű videós és fotós szolgáltatás", editing: "Videóvágás", graphic: "Social grafika",
+    };
+    const QTY_KEYS = ["graphic"];
+    const VARIABLE_KEYS = ["website"];   // változó, "-tól" árú tételek (a 180 000 a kiinduló minimum)
+    const STEP_COUNT = 5;
+
+    const state = { facebook: false, google: false, tiktok: false, website: false, video: false, editing: false, graphic: false, graphicQty: 1 };
+    let current = 0;
+
+    const fmt = new Intl.NumberFormat("hu-HU");
+    const pfill = document.getElementById("pfill");
+    const ptrack = document.getElementById("ptrack");
+    const pnodes = Array.from(document.querySelectorAll(".pnode"));
+    const pdots = pnodes.map((n) => n.querySelector(".pnode-dot"));
+    const steps = Array.from(document.querySelectorAll(".step"));
+    const backBtn = document.getElementById("back");
+    const nextBtn = document.getElementById("next");
+    const restartBtn = document.getElementById("restart");
+
+    function qtyKey(key) { return key + "Qty"; }
+
+    // Haladásjelző zöld sáv pozicionálása a csomópontok mért középpontjai alapján
+    function layoutProgress() {
+      const tr = ptrack.getBoundingClientRect();
+      const centers = pdots.map((d) => { const r = d.getBoundingClientRect(); return r.left - tr.left + r.width / 2; });
+      const first = centers[0], last = centers[centers.length - 1];
+      const d0 = pdots[0].getBoundingClientRect();
+      const cy = d0.top - tr.top + d0.height / 2 - 2;
+      const line = document.querySelector(".ptrack-line");
+      line.style.left = first + "px"; line.style.width = last - first + "px"; line.style.top = cy + "px";
+      pfill.style.left = first + "px"; pfill.style.top = cy + "px";
+      pfill.style.width = (centers[current] - first) + "px";
+    }
+
+    function syncCards() {
+      document.querySelectorAll(".opt-card").forEach((card) => {
+        const key = card.dataset.key;
+        const on = state[key];
+        card.classList.toggle("selected", on);
+        card.setAttribute("aria-checked", String(on));
+        if (QTY_KEYS.includes(key)) {
+          const input = card.querySelector(`[data-qty="${key}"]`);
+          if (input) input.value = state[qtyKey(key)];
+        }
+      });
+    }
+
+    function buildSummary() {
+      const list = document.getElementById("summaryList");
+      list.innerHTML = "";
+      let total = 0;
+      const addRow = (label, price) => {
+        total += price;
+        const row = document.createElement("div");
+        row.className = "flex items-center gap-2.5 text-zinc-200";
+        row.innerHTML = `<svg class="w-4 h-4 shrink-0 text-brand-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>${label}</span>`;
+        list.appendChild(row);
+      };
+      ["facebook", "google", "tiktok", "website", "video", "editing"].forEach((k) => { if (state[k]) addRow(LABELS[k], PRICES[k]); });
+      if (state.graphic) addRow(`${LABELS.graphic} (${state.graphicQty} kreatív)`, PRICES.graphic * state.graphicQty);
+      if (total === 0) {
+        const empty = document.createElement("div");
+        empty.className = "text-zinc-500 italic";
+        empty.textContent = "Nincs kiválasztott szolgáltatás.";
+        list.appendChild(empty);
+      }
+      const fromPrice = VARIABLE_KEYS.some((k) => state[k]);
+      document.getElementById("total").textContent = fmt.format(total) + (fromPrice ? " Ft-tól" : " Ft");
+    }
+
+    function render() {
+      steps.forEach((s) => s.classList.toggle("active", Number(s.dataset.step) === current));
+      pnodes.forEach((n, i) => {
+        n.classList.toggle("done", i < current);
+        n.classList.toggle("current", i === current);
+      });
+      backBtn.disabled = current === 0;
+      const isLast = current === STEP_COUNT - 1;
+      nextBtn.classList.toggle("hidden", isLast);
+      restartBtn.classList.toggle("hidden", !isLast);
+      syncCards();
+      if (isLast) buildSummary();
+      layoutProgress();
+    }
+
+    // Kártya választás (kattintás vagy billentyű)
+    function toggleCard(card) {
+      const key = card.dataset.key;
+      state[key] = !state[key];
+      if (QTY_KEYS.includes(key) && state[key]) state[qtyKey(key)] = 1;
+      syncCards();
+    }
+    document.querySelectorAll(".opt-card").forEach((card) => {
+      card.addEventListener("click", (e) => { if (e.target.closest("[data-qtywrap]")) return; toggleCard(card); });
+      card.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggleCard(card); } });
+    });
+
+    // Mennyiség steppers
+    document.querySelectorAll("[data-step]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const key = btn.dataset.target;
+        let v = state[qtyKey(key)] + parseInt(btn.dataset.step, 10);
+        if (v < 1) v = 1;
+        state[qtyKey(key)] = v;
+        syncCards();
+      });
+    });
+    document.querySelectorAll("[data-qty]").forEach((input) => {
+      input.addEventListener("click", (e) => e.stopPropagation());
+      input.addEventListener("input", () => {
+        let v = parseInt(input.value, 10);
+        if (isNaN(v) || v < 1) v = 1;
+        state[qtyKey(input.dataset.qty)] = v;
+      });
+      input.addEventListener("blur", () => { input.value = state[qtyKey(input.dataset.qty)]; });
+    });
+
+    // Navigáció
+    nextBtn.addEventListener("click", () => { if (current < STEP_COUNT - 1) { current++; render(); } });
+    backBtn.addEventListener("click", () => { if (current > 0) { current--; render(); } });
+    restartBtn.addEventListener("click", () => {
+      Object.keys(state).forEach((k) => { state[k] = QTY_KEYS.map(qtyKey).includes(k) ? 1 : false; });
+      current = 0; render();
+    });
+    pnodes.forEach((n) => n.addEventListener("click", () => { current = Number(n.dataset.goto); render(); }));
+
+    window.addEventListener("resize", layoutProgress);
+    window.addEventListener("load", layoutProgress);
+    render();
+  </script>
+</body>
+</html>

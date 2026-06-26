@@ -1,0 +1,14 @@
+# Claude Code / helyi fejlesztői segédek (gép-specifikus abszolút utak, lokális beállítások)
+.claude/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Szerkesztők
+.vscode/
+.idea/
+
+# Logok
+*.log
